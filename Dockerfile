@@ -1,22 +1,22 @@
-FROM python:3.9-slim-buster
+FROM python:3.11-slim-bookworm
 
-# Updating Packages
-RUN apt update && apt upgrade -y
-RUN apt install git curl python3-pip ffmpeg -y
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_NO_CACHE_DIR=1
 
-# Copying Requirements
-COPY requirements.txt /requirements.txt
-
-# Installing Requirements
-RUN cd /
-RUN pip3 install --upgrade pip
-RUN pip3 install -U -r requirements.txt
+# Install system packages
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git curl ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 # Setting up working directory
-RUN mkdir /MusicPlayer
 WORKDIR /MusicPlayer
 
-# Preparing for the Startup
+# Copying & Installing Requirements
+COPY requirements.txt .
+RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
+
+# Copying project files & startup script
+COPY . .
 COPY startup.sh /startup.sh
 RUN chmod +x /startup.sh
 
