@@ -659,4 +659,6 @@ def _start_health_server() -> None:
 
 _start_health_server()
 client.start()
+me = client.get_me()
+print(f"Bot started as @{me.username} ({me.id})", flush=True)
 pytgcalls.run()
