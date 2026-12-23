@@ -67,6 +67,7 @@ async def repo(_, message: Message):
 @client.on_message(filters.command("ping", config.PREFIXES) & ~filters.bot)
 @handle_error
 async def ping(_, message: Message):
+    print(f"PING from {message.from_user.id if message.from_user else 'unknown'}", flush=True)
     await message.reply_text(f"🤖 **Pong!**\n`{pytgcalls.ping} ms`")
 
 
@@ -74,6 +75,8 @@ async def ping(_, message: Message):
 @language
 @handle_error
 async def start(_, message: Message, lang):
+    uid = message.from_user.id if message.from_user else "unknown"
+    print(f"START from {uid}", flush=True)
     await message.reply_text(lang["startText"] % message.from_user.mention)
 
 
