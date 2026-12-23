@@ -1,15 +1,35 @@
 #!/bin/bash
+set -e
 
-echo ">> FETCHING UPSTREAM..."
-git clone https://github.com/AsmSafone/MusicPlayer /MusicPlayer
+PORT="${PORT:-10000}"
 
-echo ">> INSTALLING REQUIREMENTS..."
+echo ">> STARTING HEALTH SERVER ON PORT ${PORT}..."
+python3 - <<'PY' &
+import http.server
+import os
+import socketserver
+import threading
+
+port = int(os.environ.get("PORT", "10000"))
+
+class HealthHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def log_message(self, format, *args):
+        pass
+
+server = socketserver.ThreadingTCPServer(("0.0.0.0", port), HealthHandler)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+PY
+
 cd /MusicPlayer
-pip3 install -U -r requirements.txt
 
 echo ">> STARTING MUSIC PLAYER USERBOT..."
-clear
-echo "
+cat <<'EOF'
 #     #                        
 ##   ## #    #  ####  #  ####  
 # # # # #    # #      # #    # 
@@ -27,5 +47,6 @@ echo "
 #       ###### #    #   #   ###### #    # 
                                           
 MUSIC PLAYER USERBOT IS SUCCESSFULLY DEPLOYED!
-"
-python3 main.py
+EOF
+
+exec python3 main.py
