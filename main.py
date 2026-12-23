@@ -17,8 +17,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>
 """
 
 import os
+import sys
 import json
 import shutil
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from config import config
 from core.song import Song
 from pyrogram.types import Message
@@ -139,8 +142,12 @@ async def live_stream(_, message: Message, lang):
         if is_yt_url:
             meta = ytdl.extract_info(url, download=False)
             formats = meta.get("formats", [meta])
+            ytstreamlink = None
             for f in formats:
-                ytstreamlink = f["url"]
+                if "url" in f:
+                    ytstreamlink = f["url"]
+            if not ytstreamlink:
+                raise Exception("No stream URL found")
             link = ytstreamlink
             song = Song(
                 {"title": "YouTube Stream", "source": link, "remote": link}, message
@@ -356,7 +363,7 @@ async def loop_stream(_, message: Message, lang):
     if group["loop"]:
         set_group(chat_id, loop=False)
         k = await message.reply_text(lang["loopMode"] % "Disabled")
-    elif group["loop"] == False:
+    else:
         set_group(chat_id, loop=True)
         k = await message.reply_text(lang["loopMode"] % "Enabled")
     await delete_messages([message, k])
@@ -464,7 +471,6 @@ async def import_queue(_, message: Message, lang):
         return await delete_messages([message, k])
     chat_id = message.chat.id
     filename = await message.reply_to_message.download()
-    data_str = None
     with open(filename, "r") as file:
         data_str = file.read()
     try:
@@ -539,6 +545,7 @@ async def import_playlist(_, message: Message, lang):
         k = await message.reply_text(lang["invalidFile"])
         return await delete_messages([message, k])
     queue = get_queue(chat_id)
+    added = 0
     if not group["is_playing"]:
         song = await temp_queue.__anext__()
         set_group(chat_id, is_playing=True, now_playing=song)
@@ -546,13 +553,15 @@ async def import_playlist(_, message: Message, lang):
         if not ok:
             raise Exception(status)
         await start_stream(song, lang)
+        added += 1
         async for _song in temp_queue:
             await queue.put(_song)
-        queue.get_nowait()
+            added += 1
     else:
         async for _song in temp_queue:
             await queue.put(_song)
-    k = await message.reply_text(lang["queueImported"] % len(group["queue"]))
+            added += 1
+    k = await message.reply_text(lang["queueImported"] % added)
     await delete_messages([message, k])
 
 
@@ -575,7 +584,7 @@ async def update_restart(_, message: Message, lang):
             pass
     await stats.edit_text(lang["restart"])
     shutil.rmtree("downloads", ignore_errors=True)
-    os.system(f"kill -9 {os.getpid()} && bash startup.sh")
+    sys.exit(0)
 
 
 @pytgcalls.on_update()
@@ -626,5 +635,28 @@ async def closed_vc(_, update: Update):
         clear_queue(chat_id)
 
 
+def _start_health_server() -> None:
+    port = int(os.environ.get("PORT", "10000"))
+
+    class _HealthHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"OK")
+
+        def do_HEAD(self):
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    server = ThreadingHTTPServer(("0.0.0.0", port), _HealthHandler)
+    print(f"Health server listening on 0.0.0.0:{port}", flush=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+_start_health_server()
 client.start()
 pytgcalls.run()
